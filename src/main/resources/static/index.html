@@ -1,0 +1,205 @@
+<!--
+Chat UI that calls your backend /chat REST endpoint.
+
+How it works now:
+ - When user sends a message, it POSTs to /chat?msg=<user text>.
+ - The server should return a plain string response.
+ - That response is appended as the AI reply in the chat window.
+
+Save this file as chat-ui.html and open in your browser. Ensure your backend is running and serving /chat.
+-->
+
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Chat UI — Chat with AI</title>
+    <style>
+        :root{
+            --bg:#0b1020;
+            --panel:#0f1724;
+            --muted:#9aa4b2;
+            --accent:#7c3aed;
+            --user:#0ea5a4;
+            --ai:#1f2937;
+            --glass: rgba(255,255,255,0.03);
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+        }
+        *{box-sizing:border-box}
+        html,body{height:100%;margin:0;background:linear-gradient(180deg,#071022 0%, #071022 45%, #05111a 100%);color:#e6eef6}
+        .app{height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;}
+        .card{width:100%;height:86vh;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;display:flex;overflow:hidden;box-shadow:0 10px 30px rgba(2,6,23,0.6);}
+        .sidebar{width:260px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.00));padding:18px;display:flex;flex-direction:column;gap:12px}
+        .brand{font-weight:700;letter-spacing:0.2px;display:flex;align-items:center;gap:10px}
+        .brand .logo{width:36px;height:36px;background:linear-gradient(135deg,var(--accent),#5b21b6);border-radius:8px;display:inline-grid;place-items:center;font-weight:700}
+        .new-btn{margin-top:6px;padding:10px;border-radius:8px;background:var(--glass);border:1px solid rgba(255,255,255,0.02);cursor:pointer;color:var(--muted)}
+        .conversations{flex:1;overflow:auto;padding-right:6px}
+        .conv{padding:10px;border-radius:8px;background:transparent;display:flex;gap:10px;align-items:center;color:var(--muted);cursor:pointer}
+        .conv:hover{background:rgba(255,255,255,0.015)}
+        .main{flex:1;display:flex;flex-direction:column}
+        .header{padding:18px 20px;border-bottom:1px solid rgba(255,255,255,0.02);display:flex;align-items:center;justify-content:space-between}
+        .header .title{font-weight:600}
+        .messages{flex:1;padding:24px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+        .bubble{max-width:78%;padding:12px 14px;border-radius:12px;line-height:1.4}
+        .user{align-self:flex-end;background:linear-gradient(90deg, rgba(14,165,164,0.18), rgba(16,185,129,0.06));border:1px solid rgba(14,165,164,0.14);color:#dffdfc}
+        .ai{align-self:flex-start;background:linear-gradient(180deg,#0f1724,#111827);border:1px solid rgba(255,255,255,0.02);color:var(--muted)}
+        .meta{font-size:12px;color:var(--muted);margin-top:6px}
+        .input-area{padding:12px;border-top:1px solid rgba(255,255,255,0.02);display:flex;gap:12px;align-items:flex-end}
+        .input-wrap{flex:1;display:flex;flex-direction:column}
+        .textarea{width:100%;min-height:48px;max-height:180px;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:inherit;resize:none;font-size:15px}
+        .controls{display:flex;gap:8px;align-items:center}
+        .btn{padding:10px 14px;border-radius:10px;border:0;background:linear-gradient(90deg,var(--accent),#5b21b6);cursor:pointer;color:white;font-weight:600}
+        .btn.secondary{background:transparent;border:1px solid rgba(255,255,255,0.03);color:var(--muted);font-weight:500}
+        .typing{display:flex;gap:6px;align-items:center}
+        .dot{width:7px;height:7px;border-radius:50%;background:var(--muted);opacity:0.9;animation:blink 1.4s infinite}
+        .dot:nth-child(2){animation-delay:0.2s}
+        .dot:nth-child(3){animation-delay:0.4s}
+        @keyframes blink{0%{opacity:0.2}50%{opacity:1}100%{opacity:0.2}}
+        @media (max-width:720px){.card{flex-direction:column;height:96vh}.sidebar{display:none}.messages{padding:12px}}
+        .bubble pre {
+            background: #1e293b;
+            padding: 10px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-family: Consolas, monospace;
+            font-size: 14px;
+            color: #e2e8f0;
+        }
+
+        .bubble code {
+            background: rgba(255,255,255,0.05);
+            padding: 2px 5px;
+            border-radius: 4px;
+            font-family: Consolas, monospace;
+        }
+
+    </style>
+</head>
+<body>
+<div class="app">
+    <div class="card">
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="logo">AI</div>
+                <div>
+                    <div style="font-size:14px">AI Chat</div>
+                    <div style="font-size:12px;color:var(--muted)">Backend demo</div>
+                </div>
+            </div>
+            <button class="new-btn" id="newConv">+ New chat</button>
+            <div class="conversations" id="conversations"></div>
+        </aside>
+        <main class="main">
+            <div class="header">
+                <div class="title">Chat with AI</div>
+                <div style="font-size:13px;color:var(--muted)">Connected to /chat endpoint</div>
+            </div>
+            <div class="messages" id="messages"></div>
+            <div class="input-area">
+                <div class="input-wrap">
+                    <textarea id="input" class="textarea" placeholder="Type your message..."></textarea>
+                </div>
+                <div class="controls">
+                    <button class="btn" id="sendBtn">Send</button>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script>
+    const messagesEl = document.getElementById('messages');
+    const inputEl = document.getElementById('input');
+    const sendBtn = document.getElementById('sendBtn');
+    const newConvBtn = document.getElementById('newConv');
+
+    function appendMessage(role, text){
+        const wrap = document.createElement('div');
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble ' + (role === 'user' ? 'user' : 'ai');
+
+        if(role === 'ai'){
+            // Render markdown for AI messages
+            bubble.innerHTML = marked.parse(text);
+        } else {
+            // Keep user messages plain text
+            bubble.innerText = text;
+        }
+
+        wrap.style.display = 'flex';
+        wrap.style.flexDirection = 'column';
+        wrap.style.alignItems = role === 'user' ? 'flex-end' : 'flex-start';
+        wrap.appendChild(bubble);
+        messagesEl.appendChild(wrap);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+
+    async function sendToServer(userMessage){
+        appendMessage('user', userMessage);
+        showTyping();
+        try {
+            const res = await fetch(`http://localhost:8080/chat?q=${userMessage}`, {
+                method: 'GET'
+            });
+            if(!res.ok) throw new Error('Server error');
+            const reply = await res.text();
+            removeTyping();
+            appendMessage('ai', reply);
+        } catch(err){
+            removeTyping();
+            appendMessage('ai', 'Error: could not reach /chat endpoint.');
+            console.error(err);
+        }
+    }
+
+    async function handleSend(){
+        const text = inputEl.value.trim();
+        if(!text) return;
+        inputEl.value = '';
+        await sendToServer(text);
+    }
+
+    sendBtn.addEventListener('click', handleSend);
+    inputEl.addEventListener('keydown', e=>{
+        if(e.key==='Enter' && !e.shiftKey){
+            e.preventDefault();
+            handleSend();
+        }
+    });
+
+    newConvBtn.addEventListener('click', ()=>{
+        messagesEl.innerHTML = '';
+    });
+
+    window.addEventListener('load', ()=>{
+        appendMessage('ai', 'Welcome — type a message and I will forward it to /chat endpoint.');
+    });
+
+    let typingEl = null;
+
+    function showTyping() {
+        typingEl = document.createElement('div');
+        typingEl.className = 'bubble ai';
+        typingEl.innerHTML = `
+        <div class="typing">
+            <span class="dot"></span>
+            <span class="dot"></span>
+            <span class="dot"></span>
+        </div>
+    `;
+        messagesEl.appendChild(typingEl);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function removeTyping() {
+        if (typingEl) {
+            messagesEl.removeChild(typingEl);
+            typingEl = null;
+        }
+    }
+
+</script>
+</body>
+</html>
